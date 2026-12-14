@@ -85,7 +85,7 @@ def register():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     if session.get("user_id"):
-        return redirect(url_for("landing"))
+        return redirect(url_for("profile"))
 
     if request.method == "GET":
         return render_template("login.html", registered=request.args.get("registered") == "1")
@@ -109,7 +109,7 @@ def login():
 
     session.clear()
     session["user_id"] = user["id"]
-    return redirect(url_for("landing"))
+    return redirect(url_for("profile"))
 
 
 @app.route("/terms")
@@ -134,7 +134,43 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    return "Profile page — coming in Step 4"
+    if not session.get("user_id"):
+        return redirect(url_for("login"))
+
+    # Hardcoded data for the Step 4 design; real queries arrive in Step 5.
+    # Context keys (user, stats, expenses, categories) are the template contract;
+    # Step 5 must keep these shapes when swapping in DB queries.
+    user = {
+        "name": "Demo User",
+        "email": "demo@spendly.com",
+        "initials": "DU",
+        "member_since": "January 2026",
+    }
+    expenses = [
+        {"date": "12 Dec 2026", "description": "Electricity bill", "category": "Bills", "slug": "bills", "amount": 120.00},
+        {"date": "11 Dec 2026", "description": "Headphones", "category": "Shopping", "slug": "shopping", "amount": 89.99},
+        {"date": "09 Dec 2026", "description": "Groceries", "category": "Food", "slug": "food", "amount": 32.40},
+        {"date": "07 Dec 2026", "description": "Monthly bus pass", "category": "Transport", "slug": "transport", "amount": 45.00},
+        {"date": "05 Dec 2026", "description": "Pharmacy", "category": "Health", "slug": "health", "amount": 30.00},
+        {"date": "03 Dec 2026", "description": "Movie ticket", "category": "Entertainment", "slug": "entertainment", "amount": 15.00},
+        {"date": "01 Dec 2026", "description": "Lunch", "category": "Food", "slug": "food", "amount": 12.50},
+    ]
+    categories = [
+        {"name": "Bills", "slug": "bills", "total": 120.00, "percent": 35},
+        {"name": "Shopping", "slug": "shopping", "total": 89.99, "percent": 26},
+        {"name": "Food", "slug": "food", "total": 44.90, "percent": 13},
+        {"name": "Transport", "slug": "transport", "total": 45.00, "percent": 13},
+        {"name": "Health", "slug": "health", "total": 30.00, "percent": 9},
+        {"name": "Entertainment", "slug": "entertainment", "total": 15.00, "percent": 4},
+    ]
+    stats = {
+        "total_spent": 344.89,
+        "transaction_count": len(expenses),
+        "top_category": "Bills",
+    }
+    return render_template(
+        "profile.html", user=user, stats=stats, expenses=expenses, categories=categories
+    )
 
 
 @app.route("/expenses/add")
