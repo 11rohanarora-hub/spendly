@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — Spendly{% endblock %}
+
+{% block content %}
+<div class="profile-page">
+
+    <section class="profile-card" aria-label="Account">
+        <div class="avatar" aria-hidden="true">{{ user.initials }}</div>
+        <div class="profile-info">
+            <h1 class="profile-name">{{ user.name }}</h1>
+            <p class="profile-meta">{{ user.email }}</p>
+            <p class="profile-meta">Member since {{ user.member_since }}</p>
+        </div>
+    </section>
+
+    <section class="stat-grid" aria-label="Summary">
+        <div class="stat-card">
+            <span class="stat-label">Total spent</span>
+            <span class="stat-value">₹{{ "%.2f"|format(stats.total_spent) }}</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Transactions</span>
+            <span class="stat-value">{{ stats.transaction_count }}</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-label">Top category</span>
+            <span class="stat-value">{{ stats.top_category }}</span>
+        </div>
+    </section>
+
+    <section aria-labelledby="history-title">
+        <h2 class="section-title" id="history-title">Transaction history</h2>
+        <div class="table-card">
+            <div class="table-scroll">
+                <table class="tx-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Date</th>
+                            <th scope="col">Description</th>
+                            <th scope="col">Category</th>
+                            <th scope="col" class="tx-amount">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for e in expenses %}
+                        <tr>
+                            <td>{{ e.date }}</td>
+                            <td>{{ e.description }}</td>
+                            <td><span class="badge badge--{{ e.slug }}">{{ e.category }}</span></td>
+                            <td class="tx-amount">₹{{ "%.2f"|format(e.amount) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section aria-labelledby="breakdown-title">
+        <h2 class="section-title" id="breakdown-title">Spending by category</h2>
+        <div class="breakdown">
+            {% for c in categories %}
+            <div class="breakdown-row">
+                <div class="breakdown-head">
+                    <span class="badge badge--{{ c.slug }}">{{ c.name }}</span>
+                    <span class="breakdown-total">₹{{ "%.2f"|format(c.total) }} <span class="breakdown-percent">· {{ c.percent }}%</span></span>
+                </div>
+                <progress class="breakdown-bar" max="100" value="{{ c.percent }}">{{ c.percent }}%</progress>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+</div>
+{% endblock %}
