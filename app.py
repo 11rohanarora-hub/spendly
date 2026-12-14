@@ -1,4 +1,7 @@
-from flask import Flask, render_template
+import sqlite3
+
+from flask import Flask, redirect, render_template, request, url_for
+from werkzeug.security import generate_password_hash
 
 from database.db import get_db, init_db, seed_db
 
@@ -18,14 +21,53 @@ def landing():
     return render_template("landing.html")
 
 
-@app.route("/register")
+def _valid_email(email):
+    local, sep, domain = email.partition("@")
+    return bool(sep and local and "@" not in domain and "." in domain
+                and not domain.startswith(".") and not domain.endswith("."))
+
+
+@app.route("/register", methods=["GET", "POST"])
 def register():
-    return render_template("register.html")
+    if request.method == "GET":
+        return render_template("register.html")
+
+    name = request.form.get("name", "").strip()
+    email = request.form.get("email", "").strip().lower()
+    password = request.form.get("password", "")
+
+    error = None
+    if not name:
+        error = "Please enter your name."
+    elif not _valid_email(email):
+        error = "Please enter a valid email address."
+    elif len(password) < 8:
+        error = "Password must be at least 8 characters."
+
+    if error is None:
+        conn = get_db()
+        try:
+            if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+                error = "An account with this email already exists."
+            else:
+                conn.execute(
+                    "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                    (name, email, generate_password_hash(password)),
+                )
+                conn.commit()
+        except sqlite3.IntegrityError:
+            error = "An account with this email already exists."
+        finally:
+            conn.close()
+
+    if error:
+        return render_template("register.html", error=error, name=name, email=email), 400
+    return redirect(url_for("login", registered=1))
 
 
 @app.route("/login")
 def login():
-    return render_template("login.html")
+    return render_template("login.html", registered=request.args.get("registered") == "1")
 
 
 @app.route("/terms")
