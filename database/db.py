@@ -59,13 +59,27 @@ def get_user_by_id(user_id):
         conn.close()
 
 
-def get_user_expenses(user_id, limit=None):
-    """Return a user's expenses, newest first. Optionally capped at `limit` rows."""
+def _date_clause(start, end):
+    """Return (sql_fragment, params) bounding `date` inclusively. Values are always bound."""
+    sql, params = "", []
+    if start:
+        sql += " AND date >= ?"
+        params.append(start)
+    if end:
+        sql += " AND date <= ?"
+        params.append(end)
+    return sql, params
+
+
+def get_user_expenses(user_id, limit=None, start=None, end=None):
+    """Return a user's expenses, newest first. Optionally capped at `limit` rows
+    and bounded inclusively by ISO dates `start` / `end`."""
+    clause, clause_params = _date_clause(start, end)
     sql = (
         "SELECT id, amount, category, date, description FROM expenses "
-        "WHERE user_id = ? ORDER BY date DESC, id DESC"
+        "WHERE user_id = ?" + clause + " ORDER BY date DESC, id DESC"
     )
-    params = [user_id]
+    params = [user_id] + clause_params
     if limit is not None:
         sql += " LIMIT ?"
         params.append(limit)
@@ -76,19 +90,22 @@ def get_user_expenses(user_id, limit=None):
         conn.close()
 
 
-def get_user_stats(user_id):
-    """Return total_spent, transaction_count and top_category (None if no expenses)."""
+def get_user_stats(user_id, start=None, end=None):
+    """Return total_spent, transaction_count and top_category (None if no expenses),
+    optionally restricted to the inclusive date range `start`..`end`."""
+    clause, clause_params = _date_clause(start, end)
+    params = [user_id] + clause_params
     conn = get_db()
     try:
         row = conn.execute(
             "SELECT COALESCE(SUM(amount), 0) AS total_spent, COUNT(*) AS transaction_count "
-            "FROM expenses WHERE user_id = ?",
-            (user_id,),
+            "FROM expenses WHERE user_id = ?" + clause,
+            params,
         ).fetchone()
         top = conn.execute(
-            "SELECT category FROM expenses WHERE user_id = ? "
-            "GROUP BY category ORDER BY SUM(amount) DESC, category LIMIT 1",
-            (user_id,),
+            "SELECT category FROM expenses WHERE user_id = ?" + clause +
+            " GROUP BY category ORDER BY SUM(amount) DESC, category LIMIT 1",
+            params,
         ).fetchone()
         return {
             "total_spent": float(row["total_spent"]),
@@ -99,14 +116,16 @@ def get_user_stats(user_id):
         conn.close()
 
 
-def get_category_breakdown(user_id):
-    """Return [{'category', 'total'}] for a user, highest total first."""
+def get_category_breakdown(user_id, start=None, end=None):
+    """Return [{'category', 'total'}] for a user, highest total first,
+    optionally restricted to the inclusive date range `start`..`end`."""
+    clause, clause_params = _date_clause(start, end)
     conn = get_db()
     try:
         rows = conn.execute(
-            "SELECT category, SUM(amount) AS total FROM expenses WHERE user_id = ? "
-            "GROUP BY category ORDER BY total DESC, category",
-            (user_id,),
+            "SELECT category, SUM(amount) AS total FROM expenses WHERE user_id = ?" + clause +
+            " GROUP BY category ORDER BY total DESC, category",
+            [user_id] + clause_params,
         ).fetchall()
         return [{"category": r["category"], "total": float(r["total"])} for r in rows]
     finally:
