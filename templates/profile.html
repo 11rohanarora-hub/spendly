@@ -14,6 +14,29 @@
         </div>
     </section>
 
+    <section aria-label="Date filter">
+        <form class="filter-bar" method="get" action="{{ url_for('profile') }}">
+            <div class="filter-field">
+                <label class="filter-label" for="filter-start">From</label>
+                <input class="form-input" type="date" id="filter-start" name="start" value="{{ filter.start }}">
+            </div>
+            <div class="filter-field">
+                <label class="filter-label" for="filter-end">To</label>
+                <input class="form-input" type="date" id="filter-end" name="end" value="{{ filter.end }}">
+            </div>
+            <div class="filter-actions">
+                <button type="submit" class="btn-primary">Apply</button>
+                <a href="{{ url_for('profile') }}" class="btn-ghost">Clear</a>
+            </div>
+        </form>
+        {% if filter.error %}
+        <p class="filter-error" role="alert">{{ filter.error }}</p>
+        {% endif %}
+        {% if filter.active %}
+        <p class="filter-range">Showing {{ filter.label }}</p>
+        {% endif %}
+    </section>
+
     <section class="stat-grid" aria-label="Summary">
         <div class="stat-card">
             <span class="stat-label">Total spent</span>
@@ -50,6 +73,10 @@
                             <td><span class="badge badge--{{ e.slug }}">{{ e.category }}</span></td>
                             <td class="tx-amount">₹{{ "%.2f"|format(e.amount) }}</td>
                         </tr>
+                        {% else %}
+                        <tr>
+                            <td colspan="4" class="empty-state">No expenses found{% if filter.active %} in this date range{% endif %}.</td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -68,6 +95,8 @@
                 </div>
                 <progress class="breakdown-bar" max="100" value="{{ c.percent }}">{{ c.percent }}%</progress>
             </div>
+            {% else %}
+            <p class="empty-state">No spending to break down{% if filter.active %} in this date range{% endif %}.</p>
             {% endfor %}
         </div>
     </section>

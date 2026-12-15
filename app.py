@@ -72,6 +72,14 @@ def _format_date(value, fmt):
     return value or ""
 
 
+def _parse_date(value):
+    """Return an ISO date string for `value`, None if blank; raise ValueError if invalid."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    return datetime.strptime(value, "%Y-%m-%d").date().isoformat()
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
     if request.method == "GET":
@@ -171,7 +179,33 @@ def profile():
         session.clear()
         return redirect(url_for("login"))
 
-    db_stats = get_user_stats(user_id)
+    start = end = error = None
+    try:
+        start = _parse_date(request.args.get("start"))
+        end = _parse_date(request.args.get("end"))
+        if start and end and start > end:
+            raise ValueError("start after end")
+    except ValueError:
+        start = end = None
+        error = "Please enter valid dates, with the start date on or before the end date."
+
+    if start and end:
+        label = f"{_format_date(start, '%d %b %Y')} \u2013 {_format_date(end, '%d %b %Y')}"
+    elif start:
+        label = f"from {_format_date(start, '%d %b %Y')}"
+    elif end:
+        label = f"up to {_format_date(end, '%d %b %Y')}"
+    else:
+        label = ""
+    date_filter = {
+        "start": start or "",
+        "end": end or "",
+        "active": bool(start or end),
+        "error": error,
+        "label": label,
+    }
+
+    db_stats = get_user_stats(user_id, start=start, end=end)
     total_spent = db_stats["total_spent"]
 
     user = {
@@ -193,7 +227,7 @@ def profile():
             "slug": _slug(e["category"]),
             "amount": e["amount"],
         }
-        for e in get_user_expenses(user_id, limit=10)
+        for e in get_user_expenses(user_id, limit=10, start=start, end=end)
     ]
     categories = [
         {
@@ -202,10 +236,15 @@ def profile():
             "total": c["total"],
             "percent": round(c["total"] / total_spent * 100) if total_spent else 0,
         }
-        for c in get_category_breakdown(user_id)
+        for c in get_category_breakdown(user_id, start=start, end=end)
     ]
     return render_template(
-        "profile.html", user=user, stats=stats, expenses=expenses, categories=categories
+        "profile.html",
+        user=user,
+        stats=stats,
+        expenses=expenses,
+        categories=categories,
+        filter=date_filter,
     )
 
 
