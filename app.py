@@ -1,10 +1,20 @@
 import os
 import sqlite3
+from datetime import datetime
 
 from flask import Flask, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from database.db import get_db, init_db, seed_db
+from database.db import (
+    CATEGORIES,
+    get_category_breakdown,
+    get_db,
+    get_user_by_id,
+    get_user_expenses,
+    get_user_stats,
+    init_db,
+    seed_db,
+)
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-secret-change-me")
@@ -42,6 +52,24 @@ def _valid_email(email):
     local, sep, domain = email.partition("@")
     return bool(sep and local and "@" not in domain and "." in domain
                 and not domain.startswith(".") and not domain.endswith("."))
+
+
+def _initials(name):
+    return "".join(w[0] for w in name.split()[:2]).upper() or "?"
+
+
+def _slug(category):
+    return category.lower() if category in CATEGORIES else "other"
+
+
+def _format_date(value, fmt):
+    """Format an ISO date or datetime string from SQLite; fall back to the raw value."""
+    for parse in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(value, parse).strftime(fmt)
+        except (TypeError, ValueError):
+            continue
+    return value or ""
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -134,40 +162,48 @@ def logout():
 
 @app.route("/profile")
 def profile():
-    if not session.get("user_id"):
+    user_id = session.get("user_id")
+    if not user_id:
         return redirect(url_for("login"))
 
-    # Hardcoded data for the Step 4 design; real queries arrive in Step 5.
-    # Context keys (user, stats, expenses, categories) are the template contract;
-    # Step 5 must keep these shapes when swapping in DB queries.
+    db_user = get_user_by_id(user_id)
+    if db_user is None:
+        session.clear()
+        return redirect(url_for("login"))
+
+    db_stats = get_user_stats(user_id)
+    total_spent = db_stats["total_spent"]
+
     user = {
-        "name": "Demo User",
-        "email": "demo@spendly.com",
-        "initials": "DU",
-        "member_since": "January 2026",
+        "name": db_user["name"],
+        "email": db_user["email"],
+        "initials": _initials(db_user["name"]),
+        "member_since": _format_date(db_user["created_at"], "%B %Y"),
+    }
+    stats = {
+        "total_spent": total_spent,
+        "transaction_count": db_stats["transaction_count"],
+        "top_category": db_stats["top_category"] or "\u2014",
     }
     expenses = [
-        {"date": "12 Dec 2026", "description": "Electricity bill", "category": "Bills", "slug": "bills", "amount": 120.00},
-        {"date": "11 Dec 2026", "description": "Headphones", "category": "Shopping", "slug": "shopping", "amount": 89.99},
-        {"date": "09 Dec 2026", "description": "Groceries", "category": "Food", "slug": "food", "amount": 32.40},
-        {"date": "07 Dec 2026", "description": "Monthly bus pass", "category": "Transport", "slug": "transport", "amount": 45.00},
-        {"date": "05 Dec 2026", "description": "Pharmacy", "category": "Health", "slug": "health", "amount": 30.00},
-        {"date": "03 Dec 2026", "description": "Movie ticket", "category": "Entertainment", "slug": "entertainment", "amount": 15.00},
-        {"date": "01 Dec 2026", "description": "Lunch", "category": "Food", "slug": "food", "amount": 12.50},
+        {
+            "date": _format_date(e["date"], "%d %b %Y"),
+            "description": e["description"] or "",
+            "category": e["category"],
+            "slug": _slug(e["category"]),
+            "amount": e["amount"],
+        }
+        for e in get_user_expenses(user_id, limit=10)
     ]
     categories = [
-        {"name": "Bills", "slug": "bills", "total": 120.00, "percent": 35},
-        {"name": "Shopping", "slug": "shopping", "total": 89.99, "percent": 26},
-        {"name": "Food", "slug": "food", "total": 44.90, "percent": 13},
-        {"name": "Transport", "slug": "transport", "total": 45.00, "percent": 13},
-        {"name": "Health", "slug": "health", "total": 30.00, "percent": 9},
-        {"name": "Entertainment", "slug": "entertainment", "total": 15.00, "percent": 4},
+        {
+            "name": c["category"],
+            "slug": _slug(c["category"]),
+            "total": c["total"],
+            "percent": round(c["total"] / total_spent * 100) if total_spent else 0,
+        }
+        for c in get_category_breakdown(user_id)
     ]
-    stats = {
-        "total_spent": 344.89,
-        "transaction_count": len(expenses),
-        "top_category": "Bills",
-    }
     return render_template(
         "profile.html", user=user, stats=stats, expenses=expenses, categories=categories
     )

@@ -48,6 +48,71 @@ def init_db():
         conn.close()
 
 
+def get_user_by_id(user_id):
+    """Return the user row (id, name, email, created_at) or None."""
+    conn = get_db()
+    try:
+        return conn.execute(
+            "SELECT id, name, email, created_at FROM users WHERE id = ?", (user_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+
+
+def get_user_expenses(user_id, limit=None):
+    """Return a user's expenses, newest first. Optionally capped at `limit` rows."""
+    sql = (
+        "SELECT id, amount, category, date, description FROM expenses "
+        "WHERE user_id = ? ORDER BY date DESC, id DESC"
+    )
+    params = [user_id]
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+    conn = get_db()
+    try:
+        return conn.execute(sql, params).fetchall()
+    finally:
+        conn.close()
+
+
+def get_user_stats(user_id):
+    """Return total_spent, transaction_count and top_category (None if no expenses)."""
+    conn = get_db()
+    try:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(amount), 0) AS total_spent, COUNT(*) AS transaction_count "
+            "FROM expenses WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        top = conn.execute(
+            "SELECT category FROM expenses WHERE user_id = ? "
+            "GROUP BY category ORDER BY SUM(amount) DESC, category LIMIT 1",
+            (user_id,),
+        ).fetchone()
+        return {
+            "total_spent": float(row["total_spent"]),
+            "transaction_count": row["transaction_count"],
+            "top_category": top["category"] if top else None,
+        }
+    finally:
+        conn.close()
+
+
+def get_category_breakdown(user_id):
+    """Return [{'category', 'total'}] for a user, highest total first."""
+    conn = get_db()
+    try:
+        rows = conn.execute(
+            "SELECT category, SUM(amount) AS total FROM expenses WHERE user_id = ? "
+            "GROUP BY category ORDER BY total DESC, category",
+            (user_id,),
+        ).fetchall()
+        return [{"category": r["category"], "total": float(r["total"])} for r in rows]
+    finally:
+        conn.close()
+
+
 def seed_db():
     """Insert sample development data. Does nothing if users already exist."""
     conn = get_db()
